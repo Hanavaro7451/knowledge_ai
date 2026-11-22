@@ -14,6 +14,8 @@ db_url = URL.create(
     database=settings.POSTGRES_DB,
 )
 
+db_url_string = db_url.render_as_string(hide_password=False)
+
 engine = create_async_engine(
     url=db_url,
     echo=settings.app_debug,
