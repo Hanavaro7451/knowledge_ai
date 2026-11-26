@@ -1,6 +1,8 @@
 import uvicorn
 from fastapi import FastAPI
 
+from backend.api import router as general_router
+
 app = FastAPI(
     title="knowladge_ai",
     version="0.1",
@@ -9,6 +11,8 @@ app = FastAPI(
     redoc_url="/redoc",
     debug=True,
 )
+
+app.include_router(general_router)
 
 @app.get("/api/v1/health")
 async def health():

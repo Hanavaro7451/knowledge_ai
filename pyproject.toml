@@ -13,30 +13,25 @@ dependencies = [
     "pydantic-settings",
     "python-multipart",
     "email-validator",
-
     # Database
     "sqlalchemy[asyncio]>=2.0,<3.0",
     "asyncpg",
     "alembic",
     "pgvector",
-
     # Authentication
     "pyjwt",
     "pwdlib[argon2]",
-
     # Background tasks and cache
     "celery[redis]",
     "redis",
-
     # Object storage
     "minio",
-
     # PDF processing
     "pymupdf",
-
     # AI / LLM
     "ollama",
     "httpx",
+    "starlette>=1.10.0",
 ]
 
 [dependency-groups]
