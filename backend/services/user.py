@@ -1,11 +1,15 @@
+from uuid import UUID
+
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.core.exceptions import RegistrationConflict, RegistrationError
+from backend.core.exceptions import RegistrationConflict, RegistrationError, InvalidCredentialsError
 from backend.models import User
+from backend.plugins.email_normalize import normalize_email
 from backend.plugins.password_hasher import Hasher
+from backend.plugins.token_manager import create_access_token
 from backend.repositories.user import UserRepository
-from backend.schemas.user import RegisterSchema
+from backend.schemas.user import RegisterSchema, LoginSchema
 
 
 class UserService:
@@ -14,12 +18,15 @@ class UserService:
         self.session = session
         self.repository = UserRepository(session)
         self.hasher = Hasher()
+        self.normalizer = normalize_email
 
-    async def create_user(self, user_in: RegisterSchema) -> User | None:
+    async def register(self, user_in: RegisterSchema) -> User | None:
+
+        user_normalize_email = normalize_email(user_in.email)
 
         if await self.repository.exists_by_username_or_email(
                 user_in.username,
-                user_in.email
+                user_normalize_email
         ):
             raise RegistrationConflict("User with that email or username already exists")
 
@@ -51,3 +58,30 @@ class UserService:
                 ) from exc
 
             raise RegistrationError("Registration failed")
+
+    async def login(self, data: LoginSchema) -> str:
+
+        user_normalize_email = normalize_email(data.email)
+
+        user = await self.repository.get_active_by_email(user_normalize_email)
+
+        if not user:
+            raise InvalidCredentialsError("Invalid credentials")
+
+        if self.hasher.verify_password(
+                data.password,
+                user.password_hash
+        ) is False:
+            raise InvalidCredentialsError("Invalid credentials")
+
+        token = create_access_token(user.id)
+
+        return token
+
+    async def get_active_user(self, user_id: UUID) -> User:
+       user = await self.repository.get_by_id(user_id)
+
+       if not user or not user.is_active:
+           raise InvalidCredentialsError("Invalid credentials")
+
+       return user

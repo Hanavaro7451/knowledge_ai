@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,7 +17,7 @@ class UserRepository:
         await self.session.refresh(user)
         return user
 
-    async def get_by_id(self, user_id: int) -> User | None:
+    async def get_by_id(self, user_id: UUID) -> User | None:
         query = select(User).where(User.id == user_id)
         user = await self.session.execute(query)
         return user.scalar_one_or_none()
@@ -24,3 +26,8 @@ class UserRepository:
         query = select(select(User).where((User.username == username) | (User.email == email)).exists())
         exists = await self.session.execute(query)
         return exists.scalar()
+
+    async def get_active_by_email(self, email: str) -> User | None:
+        query = select(User).where(User.email == email, User.is_active == True)
+        user = await self.session.execute(query)
+        return user.scalar_one_or_none()
