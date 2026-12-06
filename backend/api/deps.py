@@ -9,6 +9,7 @@ from backend.core.db import get_session
 from backend.core.exceptions import InvalidAccessTokenError, InvalidCredentialsError
 from backend.models import User
 from backend.plugins.token_manager import access_token_checker
+from backend.services.jwt import JwtService
 from backend.services.user import UserService
 
 SessionDependency = Annotated[AsyncSession, Depends(get_session)]
@@ -17,6 +18,11 @@ def get_user_service(session: SessionDependency) -> UserService:
     return UserService(session)
 
 UserServiceDependency = Annotated[UserService, Depends(get_user_service)]
+
+def get_jwt_service(session: SessionDependency) -> JwtService:
+    return JwtService(session)
+
+JwtServiceDependency = Annotated[JwtService, Depends(get_jwt_service)]
 
 async def get_current_user(
         service: UserServiceDependency,

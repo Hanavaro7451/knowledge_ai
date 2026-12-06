@@ -31,3 +31,8 @@ class UserRepository:
         query = select(User).where(User.email == email, User.is_active == True)
         user = await self.session.execute(query)
         return user.scalar_one_or_none()
+
+    async def get_by_id_for_update(self, user_id: UUID) -> User | None:
+        query = select(User).where(User.id == user_id).with_for_update()
+        user = await self.session.execute(query)
+        return user.scalar_one_or_none()

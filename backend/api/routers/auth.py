@@ -1,9 +1,11 @@
 from fastapi import APIRouter, HTTPException
+from sqlalchemy.exc import IntegrityError, ProgrammingError, OperationalError
 from starlette import status
 
-from backend.api.deps import UserServiceDependency
-from backend.core.exceptions import RegistrationConflict, RegistrationError, InvalidCredentialsError
-from backend.schemas.user import RegisterSchema, UserResponseSchema, LoginResponseSchema, LoginSchema
+from backend.api.deps import UserServiceDependency, JwtServiceDependency
+from backend.core.exceptions import RegistrationConflict, RegistrationError, InvalidCredentialsError, \
+    InvalidRefreshTokenError
+from backend.schemas.user import RegisterSchema, UserResponseSchema, LoginResponseSchema, LoginSchema, RefreshSchema
 
 router = APIRouter(
     prefix="/auth",
@@ -44,11 +46,41 @@ async def login(
         service: UserServiceDependency
 ) -> LoginResponseSchema:
     try:
-        token = await service.login(payload)
+        tokens = await service.login(payload)
     except InvalidCredentialsError as e:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password",
         ) from e
 
-    return LoginResponseSchema(access_token=token)
+    return LoginResponseSchema.model_validate(tokens)
+
+
+@router.post(
+        "/refresh",
+        status_code=status.HTTP_200_OK,
+        response_model=LoginResponseSchema
+)
+async def refresh(
+        payload: RefreshSchema,
+        service: JwtServiceDependency
+) -> LoginResponseSchema:
+    try:
+        tokens = await service.update_token(payload.refresh_token)
+    except InvalidRefreshTokenError as e:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid refresh token",
+        )
+    except (IntegrityError, ProgrammingError) as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Internal server error",
+        )
+    except OperationalError as e:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database error",
+        )
+
+    return LoginResponseSchema.model_validate(tokens)

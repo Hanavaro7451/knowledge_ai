@@ -11,3 +11,6 @@ class InvalidCredentialsError(Exception):
 
 class InvalidAccessTokenError(Exception):
     pass
+
+class InvalidRefreshTokenError(Exception):
+    pass

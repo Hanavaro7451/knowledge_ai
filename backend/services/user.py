@@ -1,13 +1,17 @@
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.core.exceptions import RegistrationConflict, RegistrationError, InvalidCredentialsError
-from backend.models import User
+from backend.core.config import settings
+from backend.core.exceptions import RegistrationConflict, RegistrationError, InvalidCredentialsError, \
+    InvalidRefreshTokenError
+from backend.models import User, RefreshSession
 from backend.plugins.email_normalize import normalize_email
 from backend.plugins.password_hasher import Hasher
-from backend.plugins.token_manager import create_access_token
+from backend.plugins.token_manager import create_access_token, create_refresh_jwt_token
+from backend.repositories.jwt import JwtRepository
 from backend.repositories.user import UserRepository
 from backend.schemas.user import RegisterSchema, LoginSchema
 
@@ -19,6 +23,7 @@ class UserService:
         self.repository = UserRepository(session)
         self.hasher = Hasher()
         self.normalizer = normalize_email
+        self.jwt_repo = JwtRepository(session)
 
     async def register(self, user_in: RegisterSchema) -> User | None:
 
@@ -59,7 +64,7 @@ class UserService:
 
             raise RegistrationError("Registration failed")
 
-    async def login(self, data: LoginSchema) -> str:
+    async def login(self, data: LoginSchema) -> dict[str, str]:
 
         user_normalize_email = normalize_email(data.email)
 
@@ -68,15 +73,28 @@ class UserService:
         if not user:
             raise InvalidCredentialsError("Invalid credentials")
 
-        if self.hasher.verify_password(
+        if not self.hasher.verify_password(
                 data.password,
                 user.password_hash
-        ) is False:
+        ):
             raise InvalidCredentialsError("Invalid credentials")
-
-        token = create_access_token(user.id)
-
-        return token
+        try:
+            expires_at = datetime.now(timezone.utc) + timedelta(settings.REFRESH_TOKEN_EXPIRE_DAYS)
+            refresh_session = RefreshSession(
+                user_id=user.id,
+                expires_at=expires_at
+            )
+            refresh = await self.jwt_repo.create(refresh_session)
+            refresh_token = create_refresh_jwt_token(user.id, refresh.id, refresh.expires_at)
+            token = create_access_token(user.id)
+            await self.session.commit()
+        except (IntegrityError, OperationalError):
+            await self.session.rollback()
+            raise
+        return {
+            "access_token": token,
+            "refresh_token": refresh_token,
+        }
 
     async def get_active_user(self, user_id: UUID) -> User:
        user = await self.repository.get_by_id(user_id)
