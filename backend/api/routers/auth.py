@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 from sqlalchemy.exc import IntegrityError, ProgrammingError, OperationalError
 from starlette import status
 
@@ -84,3 +84,31 @@ async def refresh(
         )
 
     return LoginResponseSchema.model_validate(tokens)
+
+
+@router.post(
+    "/logout",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def logout(
+        payload: RefreshSchema,
+        service: JwtServiceDependency
+):
+    try:
+        await service.logout(payload.refresh_token)
+    except InvalidRefreshTokenError as e:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid refresh token",
+        )
+    except (IntegrityError, ProgrammingError) as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Internal server error",
+        )
+    except OperationalError as e:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database error",
+        )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

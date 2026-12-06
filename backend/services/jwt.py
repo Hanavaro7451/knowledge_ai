@@ -59,3 +59,27 @@ class JwtService:
             "refresh_token": new_refresh,
         }
 
+
+    async def logout(self, refresh_token: str) -> None:
+        user_id, session_id = refresh_token_checker(refresh_token)
+        user = await self.user_repo.get_by_id_for_update(user_id)
+
+        if user is None or user.is_active == False:
+            raise InvalidRefreshTokenError("Invalid refresh token")
+
+        refresh_session = await self.repo.get_by_id_for_update(session_id)
+        current_time = datetime.now(timezone.utc)
+
+        if (refresh_session is None or
+                refresh_session.user_id != user_id or
+            refresh_session.revoked_at is not None or
+            refresh_session.expires_at <= current_time
+        ):
+            raise InvalidRefreshTokenError("Invalid refresh token")
+
+        try:
+            await self.repo.revoke_family(refresh_session.family_id, current_time)
+            await self.session.commit()
+        except (IntegrityError, OperationalError):
+            await self.session.rollback()
+            raise
